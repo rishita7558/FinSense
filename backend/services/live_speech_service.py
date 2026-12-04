@@ -3,7 +3,7 @@ import re
 
 from groq import Groq
 
-from backend.config import GROQ_API_KEY, STT_LANGUAGE
+from backend.config import GROQ_API_KEY, GROQ_TRANSLATION_MODEL, STT_LANGUAGE
 
 LANG_MAP = {
     "te": "Telugu",
@@ -37,7 +37,9 @@ def _detect_code_mixed(native_text, detected_language):
 
 def _normalize_language_code(language_hint):
     if language_hint:
-        return language_hint
+        cleaned = language_hint.strip().lower()
+        reverse_map = {name.lower(): code for code, name in LANG_MAP.items()}
+        return reverse_map.get(cleaned, cleaned)
     return STT_LANGUAGE or None
 
 
@@ -72,7 +74,7 @@ Return ONLY the English translation, nothing else.
 
 Text: {native_text}"""
         translation_response = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model=GROQ_TRANSLATION_MODEL,
             messages=[{"role": "user", "content": translation_prompt}],
             temperature=0.1,
         )

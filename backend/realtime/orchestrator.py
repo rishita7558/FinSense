@@ -44,6 +44,7 @@ class RealtimeOrchestrator:
         if segment.is_final:
             context_text = buffer.rolling_context()
             state.final_transcript = buffer.final_text()
+            state.native_transcript = buffer.final_native_text()
             state.transcript_segments = buffer.snapshot()
             state.current_intent = detect_intent(context_text, state.current_intent)
             summary = build_summary(context_text, state.current_intent)
@@ -76,7 +77,9 @@ class RealtimeOrchestrator:
         state = await self.state_store.get_state(session_id)
         if state is None:
             state = ConversationState(session_id=session_id)
-        state.final_transcript = self._buffer_for(session_id).final_text() or state.final_transcript
+        buffer = self._buffer_for(session_id)
+        state.final_transcript = buffer.final_text() or state.final_transcript
+        state.native_transcript = buffer.final_native_text() or state.native_transcript
         state.updated_at = datetime.utcnow()
         await self.state_store.save_state(state)
         return state

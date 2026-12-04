@@ -80,6 +80,7 @@ MONGO_URI=mongodb://localhost:27017
 DATABASE_NAME=armor
 COLLECTION_NAME=conversations
 GROQ_API_KEY=your_groq_api_key_here
+GROQ_TRANSLATION_MODEL=openai/gpt-oss-20b
 REDIS_URL=
 STREAMING_WINDOW_SIZE=8
 API_URL=http://127.0.0.1:8000

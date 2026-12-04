@@ -3,7 +3,7 @@ import re
 
 from groq import Groq
 
-from backend.config import GROQ_API_KEY
+from backend.config import GROQ_API_KEY, GROQ_TRANSLATION_MODEL
 
 LANG_MAP = {
     "te": "Telugu",
@@ -67,7 +67,7 @@ Text to translate:
 {native_text}"""
 
         translation_response = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model=GROQ_TRANSLATION_MODEL,
             messages=[{"role": "user", "content": translation_prompt}],
             temperature=0.1,
         )

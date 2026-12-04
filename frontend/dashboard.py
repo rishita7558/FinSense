@@ -1,9 +1,11 @@
+import html
 import os
 import time
 
 import requests
 import streamlit as st
-import streamlit.components.v1 as components
+from components.cursor_effects import inject_cursor_effects
+from components.voice_orb import render_live_command_center
 from timeline_chart import create_timeline_chart
 
 from backend.config import GROQ_API_KEY
@@ -27,74 +29,491 @@ def fetch_with_retry(method, endpoint, retries=5, delay=3, **kwargs):
                 raise
 
 
-st.set_page_config(page_title="FinSense - Financial Conversations", layout="wide")
+def _inject_obsidian_biolume_css() -> None:
+    """Inject Obsidian Biolume & Champagne Gold theme, typography, and spotlight CSS."""
+    st.markdown(
+        """
+        <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap');
 
-st.title("FinSense – Financial Conversation Intelligence")
-st.markdown(
-    "Record or upload financial discussions to track decisions, extract insights, and assess risks."
-)
+            :root {
+                --fs-bg: #06080D;
+                --fs-glass: rgba(14, 19, 29, 0.65);
+                --fs-border: rgba(255, 255, 255, 0.07);
+                --fs-specular: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+                --fs-text: #F4F7FB;
+                --fs-muted: #94A3B8;
+                --fs-dim: #64748B;
+                --fs-mint: #00F0B5;
+                --fs-gold: #E2B979;
+                --fs-crimson: #FF4D6D;
+                --fs-amber: #FFB703;
+                --fs-display: 'Space Grotesk', sans-serif;
+                --fs-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+                --fs-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+            }
 
-if "result" not in st.session_state:
-    st.session_state.result = None
+            /* De-Streamlit the Chrome */
+            #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stToolbar"] {
+                display: none !important;
+            }
+            [data-testid="stHeader"] {
+                background: transparent !important;
+                height: 2.25rem;
+            }
+            [data-testid="collapsedControl"],
+            [data-testid="stSidebarCollapsedControl"] {
+                background: rgba(14, 19, 29, 0.72) !important;
+                backdrop-filter: blur(14px) saturate(140%) !important;
+                border: 1px solid var(--fs-border) !important;
+                border-radius: 999px !important;
+                box-shadow: var(--fs-specular) !important;
+                top: 0.75rem !important;
+                left: 0.75rem !important;
+            }
 
-tab1, tab2, tab3 = st.tabs(["Capture Conversation", "Conversation History", "Live Streaming"])
+            @keyframes fsMeshDrift {
+                0%, 100% { background-position: 0% 0%, 0 0; }
+                50% { background-position: 100% 60%, 0 0; }
+            }
 
-with tab1:
+            @keyframes fsBeaconPulse {
+                0%, 100% { transform: scale(1); opacity: 1; }
+                50% { transform: scale(1.45); opacity: 0.6; }
+            }
+
+            /* Primary Canvas: Deep Void Obsidian + Ambient Mesh + 24px Micro-Dot Grid */
+            .stApp {
+                background-color: var(--fs-bg);
+                background-image:
+                    radial-gradient(ellipse 75% 55% at 18% 12%, rgba(0, 240, 181, 0.08), transparent 60%),
+                    radial-gradient(ellipse 65% 50% at 85% 22%, rgba(79, 70, 229, 0.08), transparent 62%),
+                    radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+                background-size: 140% 140%, 140% 140%, 24px 24px;
+                animation: fsMeshDrift 26s ease-in-out infinite;
+                color: var(--fs-text);
+                font-family: var(--fs-sans);
+            }
+
+            .block-container {
+                padding-top: 1.15rem;
+                padding-bottom: 2.25rem;
+                max-width: 1420px;
+                position: relative;
+                z-index: 1;
+            }
+
+            h1, h2, h3, h4, h5 {
+                font-family: var(--fs-display) !important;
+                letter-spacing: -0.03em !important;
+                color: var(--fs-text) !important;
+            }
+
+            .fs-tabular,
+            [data-testid="stMetricValue"] {
+                font-variant-numeric: tabular-nums;
+                font-family: var(--fs-mono);
+            }
+
+            /* Bento Spotlight & Glassmorphism */
+            .fs-header,
+            .fs-kpi-card,
+            .fs-bento-card,
+            [data-testid="stVerticalBlockBorderWrapper"] {
+                position: relative;
+                overflow: hidden;
+                background: var(--fs-glass) !important;
+                backdrop-filter: blur(18px) saturate(140%);
+                -webkit-backdrop-filter: blur(18px) saturate(140%);
+                border: 1px solid var(--fs-border) !important;
+                box-shadow: var(--fs-specular), 0 14px 36px rgba(0, 0, 0, 0.32);
+                border-radius: 14px !important;
+                transition: transform 0.2s ease, border-color 0.25s ease;
+            }
+
+            .fs-header::before,
+            .fs-kpi-card::before,
+            .fs-bento-card::before,
+            [data-testid="stVerticalBlockBorderWrapper"]::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                pointer-events: none;
+                border-radius: inherit;
+                background: radial-gradient(
+                    290px circle at var(--mouse-x, -999px) var(--mouse-y, -999px),
+                    rgba(0, 240, 181, 0.18),
+                    rgba(226, 185, 121, 0.075) 45%,
+                    transparent 75%
+                );
+                opacity: 0;
+                transition: opacity 0.25s ease;
+                z-index: 0;
+            }
+
+            .fs-header:hover::before,
+            .fs-kpi-card:hover::before,
+            .fs-bento-card:hover::before,
+            [data-testid="stVerticalBlockBorderWrapper"]:hover::before {
+                opacity: 1;
+            }
+
+            /* Custom Command Header */
+            .fs-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 14px;
+                padding: 16px 20px;
+                margin-bottom: 12px;
+            }
+
+            .fs-brand-title {
+                font-family: var(--fs-display);
+                font-size: 1.45rem;
+                font-weight: 700;
+                letter-spacing: -0.03em;
+                color: var(--fs-text);
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+
+            .fs-brand-accent {
+                color: var(--fs-mint);
+            }
+
+            .fs-brand-sub {
+                font-size: 0.82rem;
+                color: var(--fs-muted);
+                margin-top: 2px;
+            }
+
+            .fs-status-cluster {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+
+            .fs-conn-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                font-family: var(--fs-mono);
+                font-size: 0.72rem;
+                letter-spacing: 0.04em;
+                color: var(--fs-mint);
+                background: rgba(0, 240, 181, 0.09);
+                border: 1px solid rgba(0, 240, 181, 0.28);
+                padding: 5px 11px;
+                border-radius: 999px;
+            }
+
+            .fs-conn-dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: var(--fs-mint);
+                box-shadow: 0 0 10px rgba(0, 240, 181, 0.9);
+                animation: fsBeaconPulse 1.9s ease-in-out infinite;
+            }
+
+            .fs-gold-pill {
+                font-family: var(--fs-mono);
+                font-size: 0.72rem;
+                letter-spacing: 0.04em;
+                color: var(--fs-gold);
+                background: rgba(226, 185, 121, 0.09);
+                border: 1px solid rgba(226, 185, 121, 0.28);
+                padding: 5px 11px;
+                border-radius: 999px;
+            }
+
+            /* Inputs & Dropzone */
+            [data-testid="stFileUploaderDropzone"] {
+                background: rgba(6, 8, 13, 0.65);
+                border: 1px dashed rgba(0, 240, 181, 0.32);
+                border-radius: 12px;
+            }
+
+            textarea, input, [data-baseweb="select"] > div {
+                border-radius: 9px !important;
+                border-color: var(--fs-border) !important;
+                background-color: rgba(6, 8, 13, 0.75) !important;
+            }
+
+            /* Magnetic + Shimmer Buttons */
+            .stButton > button {
+                position: relative;
+                overflow: hidden;
+                border-radius: 10px;
+                font-weight: 600;
+                font-family: var(--fs-sans);
+                border: 1px solid var(--fs-border);
+                background: rgba(14, 19, 29, 0.78);
+                color: var(--fs-text);
+                transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, filter 0.2s ease;
+            }
+
+            .stButton > button:hover {
+                border-color: rgba(226, 185, 121, 0.4);
+                color: var(--fs-gold);
+            }
+
+            .stButton > button[kind="primary"] {
+                background: linear-gradient(135deg, #00F0B5 0%, #00C49A 100%) !important;
+                color: #06080D !important;
+                border: none !important;
+                box-shadow: 0 4px 18px rgba(0, 240, 181, 0.22);
+            }
+
+            .stButton > button[kind="primary"]::after {
+                content: "";
+                position: absolute;
+                top: 0;
+                left: -120%;
+                width: 75%;
+                height: 100%;
+                background: linear-gradient(
+                    110deg,
+                    transparent 0%,
+                    rgba(255, 255, 255, 0.38) 50%,
+                    transparent 100%
+                );
+                transition: left 0.65s ease;
+                pointer-events: none;
+            }
+
+            .stButton > button[kind="primary"]:hover::after {
+                left: 140%;
+            }
+
+            /* KPI Cards */
+            .fs-kpi-row {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 12px;
+                margin: 10px 0 16px 0;
+            }
+
+            .fs-kpi-card {
+                padding: 13px 15px;
+                transform-style: preserve-3d;
+            }
+
+            .fs-kpi-label {
+                font-family: var(--fs-mono);
+                font-size: 0.68rem;
+                font-weight: 600;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                color: var(--fs-dim);
+                margin-bottom: 5px;
+            }
+
+            .fs-kpi-val {
+                font-family: var(--fs-display);
+                font-size: 1.08rem;
+                font-weight: 700;
+                color: var(--fs-text);
+                font-variant-numeric: tabular-nums;
+            }
+
+            /* Champagne Gold Entity Chips */
+            .fs-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 0.78rem;
+                font-weight: 500;
+                padding: 4px 11px;
+                margin: 3px 6px 3px 0;
+                border-radius: 999px;
+                background: rgba(226, 185, 121, 0.09);
+                border: 1px solid rgba(226, 185, 121, 0.32);
+                color: #F7E5C4;
+            }
+
+            .fs-badge-low { color: var(--fs-mint); }
+            .fs-badge-mod { color: var(--fs-amber); }
+            .fs-badge-high { color: var(--fs-crimson); }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _risk_meta(risk_obj) -> tuple[str, int | str, str]:
+    """Return (level_label, numeric_score, css_class) for a risk payload."""
+    if isinstance(risk_obj, dict):
+        score = risk_obj.get("score", "N/A")
+        level = str(risk_obj.get("risk_level", "Low"))
+    else:
+        score = "N/A"
+        level = str(risk_obj or "Low")
+
+    lower = level.lower()
+    if "high" in lower or (isinstance(score, (int, float)) and score >= 50):
+        css_cls = "fs-badge-high"
+    elif "mod" in lower or (isinstance(score, (int, float)) and score >= 20):
+        css_cls = "fs-badge-mod"
+    else:
+        css_cls = "fs-badge-low"
+    return level, score, css_cls
+
+
+def _format_entities_html(entities) -> str:
+    """Render extracted financial entities as Champagne Gold HTML chips."""
+    if not entities:
+        return (
+            '<span style="color:#64748B;font-size:0.85rem;">No financial entities detected.</span>'
+        )
+
+    pills = []
+    for item in entities:
+        if isinstance(item, dict):
+            raw_kw = str(item.get("entity", "")).strip()
+            raw_amt = str(item.get("amount", "")).strip()
+            kw = html.escape(raw_kw.title())
+            amt = html.escape(raw_amt)
+        else:
+            raw_kw = str(item).strip()
+            raw_amt = ""
+            kw = html.escape(raw_kw.title())
+            amt = ""
+
+        if raw_amt and raw_amt.lower() == raw_kw.lower():
+            pills.append(
+                f'<span class="fs-pill"><span style="color:#00F0B5;font-family:JetBrains Mono,monospace;">{amt}</span></span>'
+            )
+        elif amt:
+            amt_html = (
+                f'<span style="color:#00F0B5;font-family:JetBrains Mono,monospace;">{amt}</span>'
+            )
+            pills.append(f'<span class="fs-pill">{kw} {amt_html}</span>')
+        else:
+            pills.append(f'<span class="fs-pill">{kw}</span>')
+    return "".join(pills)
+
+
+def _render_command_header() -> str:
+    """Render the custom Command Header and segmented mode switcher."""
+    conn_label = "Connected • Groq LPU" if GROQ_API_KEY else "Connected • Local Stream"
+    st.markdown(
+        f"""
+        <div class="fs-header">
+            <div>
+                <div class="fs-brand-title">
+                    Fin<span class="fs-brand-accent">Sense</span>
+                </div>
+                <div class="fs-brand-sub">
+                    Next-gen quantitative conversation intelligence &amp; real-time risk telemetry
+                </div>
+            </div>
+            <div class="fs-status-cluster">
+                <span class="fs-conn-pill">
+                    <span class="fs-conn-dot"></span>
+                    {html.escape(conn_label)}
+                </span>
+                <span class="fs-gold-pill">{html.escape(API)}</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    modes = [
+        ("Live Streaming", "Live Streaming"),
+        ("Batch Capture", "Batch Capture"),
+        ("Conversation Vault", "Conversation Vault"),
+    ]
+    if "active_mode" not in st.session_state:
+        st.session_state["active_mode"] = "Live Streaming"
+
+    nav_cols = st.columns(3, gap="small")
+    for col, (mode_key, label) in zip(nav_cols, modes, strict=True):
+        with col:
+            is_active = st.session_state["active_mode"] == mode_key
+            if st.button(
+                label,
+                key=f"nav_mode_{mode_key}",
+                type="primary" if is_active else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state["active_mode"] = mode_key
+                st.rerun()
+
+    return st.session_state["active_mode"]
+
+
+def _render_capture_tab() -> None:
+    """Render the Batch Capture (Audio Upload & Recording) view."""
     if not GROQ_API_KEY:
         st.warning(
-            "Capture Conversation requires a Groq API key. Live Streaming remains available without it."
+            "Batch Capture requires a Groq API key. Live Streaming remains available without it."
         )
 
-    col_upload, col_record = st.columns(2)
+    col_upload, col_record = st.columns(2, gap="medium")
 
     with col_upload:
-        st.subheader("Upload Audio")
-        uploaded_file = st.file_uploader(
-            "Upload an existing audio file (.wav, .mp3)", type=["wav", "mp3"]
-        )
+        with st.container(border=True):
+            st.markdown("##### Upload Audio Asset")
+            uploaded_file = st.file_uploader(
+                "Drop a financial recording (.wav, .mp3)",
+                type=["wav", "mp3"],
+            )
 
     with col_record:
-        st.subheader("Record Audio")
-        audio_value = st.audio_input("Record a financial conversation directly")
+        with st.container(border=True):
+            st.markdown("##### Direct Microphone Capture")
+            audio_value = st.audio_input("Record a financial conversation directly")
 
     audio_to_process = audio_value or uploaded_file
 
-    # Language hint selector for better regional accuracy
     lang_options = {
         "Auto-Detect": "",
-        "Telugu": "te",
+        "English": "en",
         "Hindi": "hi",
+        "Telugu": "te",
         "Tamil": "ta",
         "Kannada": "kn",
         "Malayalam": "ml",
         "Marathi": "mr",
         "Bengali": "bn",
         "Gujarati": "gu",
-        "English": "en",
         "Tinglish (Telugu+English)": "te",
         "Hinglish (Hindi+English)": "hi",
     }
-    selected_lang = st.selectbox(
-        "🌐 Select spoken language (improves accuracy for regional languages)",
-        options=list(lang_options.keys()),
-        index=0,
-    )
+
+    ctrl_left, ctrl_right = st.columns([2, 1], gap="medium")
+    with ctrl_left:
+        selected_lang = st.selectbox(
+            "Spoken language hint (improves regional transcription accuracy)",
+            options=list(lang_options.keys()),
+            index=0,
+        )
     lang_hint = lang_options[selected_lang]
 
-    if audio_to_process and st.button(
-        "Analyze Conversation", type="primary", disabled=not GROQ_API_KEY
-    ):
-        with st.spinner(
-            "Transcribing and extracting insights (this may take a minute as AI models load)..."
-        ):
+    with ctrl_right:
+        st.markdown("<div style='height: 27px;'></div>", unsafe_allow_html=True)
+        analyze_clicked = st.button(
+            "Analyze Conversation",
+            type="primary",
+            disabled=(not audio_to_process or not GROQ_API_KEY),
+            use_container_width=True,
+        )
+
+    if audio_to_process and analyze_clicked:
+        with st.status("Running FinSense quantitative pipeline...", expanded=True) as status:
             try:
                 filename = getattr(audio_to_process, "name", "recording.wav")
-
-                # Send language hint alongside the audio file
                 form_data = {}
                 if lang_hint:
                     form_data["language_hint"] = (None, lang_hint)
 
+                status.write("Uploading audio & transcribing via Groq Whisper...")
                 response = fetch_with_retry(
                     "POST",
                     "/upload_audio",
@@ -103,419 +522,358 @@ with tab1:
                     files={"file": (filename, audio_to_process.getvalue()), **form_data},
                 )
                 if response.status_code == 200:
+                    status.write("Extracting financial entities, sentiment, and risk telemetry...")
                     st.session_state.result = response.json()
-                    st.success("Analysis complete!")
+                    status.update(label="Analysis complete", state="complete", expanded=False)
                 else:
+                    status.update(label="Analysis failed", state="error", expanded=True)
                     st.error(f"Error from backend: {response.text}")
-            except Exception as e:
-                st.error(f"Backend Server error: {e}")
+            except Exception as exc:
+                status.update(label="Connection error", state="error", expanded=True)
+                st.error(f"Backend server error: {exc}")
 
     if st.session_state.result:
         res = st.session_state.result
-        st.divider()
-        col1, col2 = st.columns(2)
+        risk_level, risk_score, risk_cls = _risk_meta(res.get("risk", {}))
+        emotion_val = res.get("emotion", "Neutral")
+        if isinstance(emotion_val, dict):
+            emotion_val = emotion_val.get("label", "Neutral")
+        entities = res.get("entities", [])
+
+        st.markdown(
+            f"""
+            <div class="fs-kpi-row">
+                <div class="fs-kpi-card">
+                    <div class="fs-kpi-label">Detected Language</div>
+                    <div class="fs-kpi-val">{html.escape(str(res.get("language", "Unknown")))}</div>
+                </div>
+                <div class="fs-kpi-card">
+                    <div class="fs-kpi-label">Sentiment / Emotion</div>
+                    <div class="fs-kpi-val">{html.escape(str(emotion_val))}</div>
+                </div>
+                <div class="fs-kpi-card">
+                    <div class="fs-kpi-label">Risk Telemetry</div>
+                    <div class="fs-kpi-val {risk_cls}">{html.escape(risk_level)} ({html.escape(str(risk_score))})</div>
+                </div>
+                <div class="fs-kpi-card">
+                    <div class="fs-kpi-label">Gold Entities</div>
+                    <div class="fs-kpi-val" style="color:#E2B979;">{len(entities)}</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        col1, col2 = st.columns(2, gap="medium")
         with col1:
-            st.subheader("📜 Transcript")
-
-            st.markdown("**Native Audio Script:**")
-            edited_native = st.text_area(
-                "Edit native transcript",
-                value=res.get("transcript", ""),
-                key=f"capture_native_{res.get('_id', 'temp')}",
-                height=120,
-                label_visibility="collapsed",
-            )
-
-            st.markdown("**English Translation:**")
-            edited_english = st.text_area(
-                "Edit English translation",
-                value=res.get("translated_transcript", ""),
-                key=f"capture_english_{res.get('_id', 'temp')}",
-                height=120,
-                label_visibility="collapsed",
-            )
-
-            # Save edits button
-            doc_id = res.get("_id")
-            if doc_id and st.button("💾 Save Transcript Edits", key=f"save_capture_{doc_id}"):
-                try:
-                    save_resp = requests.post(
-                        f"{API}/edit_conversation",
-                        json={
-                            "_id": doc_id,
-                            "transcript": edited_native,
-                            "translated_transcript": edited_english,
-                        },
-                    )
-                    if save_resp.status_code == 200 and save_resp.json().get("success"):
-                        st.success("Transcript edits saved!")
-                        res["transcript"] = edited_native
-                        res["translated_transcript"] = edited_english
-                    else:
-                        st.error("Failed to save edits.")
-                except Exception as e:
-                    st.error(f"Error saving: {e}")
-
-            st.markdown("**Captured Entities:**")
-            entities = res.get("entities", [])
-            formatted_entities = []
-            for e in entities:
-                keyword = e.get("entity", "").title() if isinstance(e, dict) else str(e).title()
-                amount = e.get("amount", "") if isinstance(e, dict) else ""
-                formatted_entities.append(f"{keyword} ({amount})" if amount else keyword)
-            st.warning(", ".join(formatted_entities) if formatted_entities else "None detected")
-
-            st.subheader("🏷️ Extracted Details")
-            st.write("**Language:**", res.get("language", "Unknown"))
-
-        with col2:
-            st.subheader("💡 AI Structured Insights")
-            summary = res.get("summary", {})
-
-            if isinstance(summary, dict):
-                st.write(f"**Topic:** {summary.get('topic', 'N/A')}")
-                st.write(f"**Intent:** {summary.get('intent', 'N/A')}")
-
-                decisions = summary.get("decisions", [])
-                if decisions:
-                    st.write("**Decisions:**")
-                    for d in decisions:
-                        st.write(f"- {d}")
-
-                risks = summary.get("risks", [])
-                if risks:
-                    st.write("**Identified Risks:**")
-                    for r in risks:
-                        st.error(f"- {r}")
-            else:
-                st.success(summary)
-
-            st.subheader("📊 Quantitative Risk")
-            st.write("**Emotion:**", res.get("emotion", "Neutral"))
-            st.write("**Risk Score:**", str(res.get("risk", {}).get("score", "N/A")))
-
-with tab2:
-    st.subheader("Conversation History")
-
-    if st.button("Refresh History", type="primary"):
-        try:
-            with st.spinner("Fetching conversations from database..."):
-                response = fetch_with_retry("GET", "/history", retries=8, delay=6)
-
-            if response.status_code == 200:
-                st.session_state["history_data"] = response.json()
-            else:
-                st.error("Failed to fetch history.")
-        except Exception as e:
-            st.error(f"Failed to connect to backend: {e}")
-
-    data = st.session_state.get("history_data", [])
-
-    if data:
-        timeline_data = []
-
-        for idx, conv in enumerate(data):
-            doc_id = conv.get("_id", "")
-            language = conv.get("language", "")
-            timestamp = conv.get("created_at", "")
-
-            # ── Card container ──
             with st.container(border=True):
-                # Title row
-                meta_parts = []
-                if language:
-                    meta_parts.append(language)
-                if timestamp:
-                    meta_parts.append(timestamp)
-                st.caption(
-                    f"Conversation {idx + 1}  —  {' · '.join(meta_parts)}"
-                    if meta_parts
-                    else f"Conversation {idx + 1}"
+                st.markdown("##### Transcript & Translation")
+                st.caption("Native Audio Script")
+                edited_native = st.text_area(
+                    "Edit native transcript",
+                    value=res.get("transcript", ""),
+                    key=f"capture_native_{res.get('_id', 'temp')}",
+                    height=115,
+                    label_visibility="collapsed",
                 )
 
-                # Two-column layout: transcripts on left, insights on right
-                left, right = st.columns(2)
+                st.caption("English Translation")
+                edited_english = st.text_area(
+                    "Edit English translation",
+                    value=res.get("translated_transcript", ""),
+                    key=f"capture_english_{res.get('_id', 'temp')}",
+                    height=115,
+                    label_visibility="collapsed",
+                )
 
-                with left:
-                    edited_transcript = st.text_area(
-                        "Native Transcript",
-                        value=conv.get("transcript", ""),
-                        key=f"transcript_{doc_id}",
-                        height=90,
-                    )
-                    edited_translation = st.text_area(
-                        "English Translation",
-                        value=conv.get("translated_transcript", ""),
-                        key=f"translation_{doc_id}",
-                        height=90,
-                    )
-
-                with right:
-                    # Entities
-                    entities = conv.get("entities", [])
-                    ent_parts = []
-                    for e in entities:
-                        if isinstance(e, dict):
-                            kw = e.get("entity", "").title()
-                            amt = e.get("amount", "")
-                            ent_parts.append(f"{kw} ({amt})" if amt else kw)
-                        else:
-                            ent_parts.append(str(e).title())
-                    st.write(f"**Entities:** {', '.join(ent_parts) if ent_parts else 'None'}")
-
-                    # Summary
-                    summary = conv.get("summary", {})
-                    if isinstance(summary, dict):
-                        st.write(f"**Topic:** {summary.get('topic', 'N/A')}")
-                        st.write(f"**Intent:** {summary.get('intent', 'N/A')}")
-
-                    risk = conv.get("risk", {})
-                    risk_text = (
-                        str(risk.get("risk_level", "Low")) if isinstance(risk, dict) else str(risk)
-                    )
-                    st.write(f"**Risk:** {risk_text}")
-                    st.write(f"**Emotion:** {conv.get('emotion', 'Neutral')}")
-
-                # Action buttons
-                save_col, del_col, spacer = st.columns([1, 1, 4])
-                with save_col:
-                    if st.button("Save Changes", key=f"save_{doc_id}"):
-                        if doc_id:
-                            payload = {
+                doc_id = res.get("_id")
+                if doc_id and st.button("Save Transcript Edits", key=f"save_capture_{doc_id}"):
+                    try:
+                        save_resp = requests.post(
+                            f"{API}/edit_conversation",
+                            json={
                                 "_id": doc_id,
-                                "transcript": edited_transcript,
-                                "translated_transcript": edited_translation,
-                            }
-                            try:
-                                save_resp = requests.post(f"{API}/edit_conversation", json=payload)
-                                if save_resp.status_code == 200 and save_resp.json().get("success"):
-                                    st.success("Saved.")
-                                else:
-                                    st.error("Failed to save.")
-                            except Exception as e:
-                                st.error(f"Error: {e}")
+                                "transcript": edited_native,
+                                "translated_transcript": edited_english,
+                            },
+                        )
+                        if save_resp.status_code == 200 and save_resp.json().get("success"):
+                            st.success("Transcript edits saved.")
+                            res["transcript"] = edited_native
+                            res["translated_transcript"] = edited_english
+                        else:
+                            st.error("Failed to save edits.")
+                    except Exception as exc:
+                        st.error(f"Error saving: {exc}")
 
-                with del_col:
-                    if st.button("Delete", key=f"del_{doc_id}"):
-                        if doc_id:
+                st.caption("Captured Financial Entities")
+                st.markdown(_format_entities_html(entities), unsafe_allow_html=True)
+
+        with col2:
+            with st.container(border=True):
+                st.markdown("##### AI Structured Insights")
+                summary = res.get("summary", {})
+                if isinstance(summary, dict):
+                    st.markdown(f"**Topic:** {summary.get('topic', 'N/A')}")
+                    st.markdown(f"**Intent:** {summary.get('intent', 'N/A')}")
+
+                    decisions = summary.get("decisions", [])
+                    if decisions:
+                        st.markdown("**Decisions**")
+                        for decision in decisions:
+                            st.markdown(f"- {decision}")
+
+                    risks = summary.get("risks", [])
+                    if risks:
+                        st.markdown("**Identified Risks**")
+                        for risk_item in risks:
+                            st.error(f"- {risk_item}")
+                else:
+                    st.info(summary)
+
+
+def _render_history_tab() -> None:
+    """Render the Master-Detail Conversation Vault & Risk Trajectory."""
+    top_left, top_right = st.columns([3, 1])
+    with top_left:
+        st.markdown("##### Conversation Vault & Quantitative Archive")
+    with top_right:
+        refresh_clicked = st.button("Refresh Vault", type="primary", use_container_width=True)
+
+    if refresh_clicked:
+        try:
+            with st.spinner("Syncing conversations from database..."):
+                response = fetch_with_retry("GET", "/history", retries=8, delay=6)
+            if response.status_code == 200:
+                st.session_state["history_data"] = response.json()
+                st.session_state["selected_history_idx"] = 0
+                st.session_state["confirm_delete_id"] = None
+            else:
+                st.error("Failed to fetch history.")
+        except Exception as exc:
+            st.error(f"Failed to connect to backend: {exc}")
+
+    data = st.session_state.get("history_data", [])
+    if not data:
+        if st.session_state.get("history_data") is not None:
+            st.info("No conversations recorded yet.")
+        else:
+            st.caption("Click Refresh Vault to load archived conversations and risk analytics.")
+        return
+
+    high_risk_count = 0
+    risk_scores = []
+    timeline_data = []
+    for conv in data:
+        level, score, _ = _risk_meta(conv.get("risk", {}))
+        if "high" in level.lower():
+            high_risk_count += 1
+        if isinstance(score, (int, float)):
+            risk_scores.append(score)
+        if "timeline" in conv:
+            timeline_data.append(conv["timeline"])
+
+    avg_risk = round(sum(risk_scores) / len(risk_scores), 1) if risk_scores else 0.0
+    st.markdown(
+        f"""
+        <div class="fs-kpi-row">
+            <div class="fs-kpi-card">
+                <div class="fs-kpi-label">Archived Sessions</div>
+                <div class="fs-kpi-val">{len(data)}</div>
+            </div>
+            <div class="fs-kpi-card">
+                <div class="fs-kpi-label">High-Risk Alerts</div>
+                <div class="fs-kpi-val fs-badge-high">{high_risk_count}</div>
+            </div>
+            <div class="fs-kpi-card">
+                <div class="fs-kpi-label">Mean Risk Score</div>
+                <div class="fs-kpi-val" style="color:#E2B979;">{avg_risk}</div>
+            </div>
+            <div class="fs-kpi-card">
+                <div class="fs-kpi-label">Timeline Points</div>
+                <div class="fs-kpi-val">{len(timeline_data)}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if "selected_history_idx" not in st.session_state:
+        st.session_state["selected_history_idx"] = 0
+    if st.session_state["selected_history_idx"] >= len(data):
+        st.session_state["selected_history_idx"] = 0
+
+    master_col, detail_col = st.columns([1.05, 1.95], gap="medium")
+
+    with master_col:
+        with st.container(border=True):
+            search_q = (
+                st.text_input(
+                    "Filter conversations",
+                    placeholder="Search topic, transcript, or language...",
+                    label_visibility="collapsed",
+                )
+                .strip()
+                .lower()
+            )
+
+            for idx, conv in enumerate(data):
+                summary = conv.get("summary", {})
+                topic = (
+                    summary.get("topic", "Financial Discussion")
+                    if isinstance(summary, dict)
+                    else "Financial Discussion"
+                )
+                transcript_preview = (
+                    conv.get("translated_transcript") or conv.get("transcript") or ""
+                ).strip()
+                language = conv.get("language", "")
+                timestamp = conv.get("created_at", "")
+
+                haystack = f"{topic} {transcript_preview} {language} {timestamp}".lower()
+                if search_q and search_q not in haystack:
+                    continue
+
+                risk_level, _, _ = _risk_meta(conv.get("risk", {}))
+                is_selected = idx == st.session_state["selected_history_idx"]
+                btn_label = f"#{idx + 1} · {topic[:30]}  [{risk_level}]"
+                if st.button(
+                    btn_label,
+                    key=f"select_conv_{idx}_{conv.get('_id', idx)}",
+                    type="primary" if is_selected else "secondary",
+                    use_container_width=True,
+                ):
+                    st.session_state["selected_history_idx"] = idx
+                    st.session_state["confirm_delete_id"] = None
+                    st.rerun()
+                st.caption(f"{timestamp or 'No timestamp'} · {language or 'Unknown'}")
+
+    selected_idx = st.session_state["selected_history_idx"]
+    conv = data[selected_idx]
+    doc_id = conv.get("_id", "")
+    risk_level, risk_score, risk_cls = _risk_meta(conv.get("risk", {}))
+    emotion_val = conv.get("emotion", "Neutral")
+    if isinstance(emotion_val, dict):
+        emotion_val = emotion_val.get("label", "Neutral")
+
+    with detail_col:
+        with st.container(border=True):
+            st.markdown(f"##### Vault Record #{selected_idx + 1}")
+            st.caption(
+                f"Created: {conv.get('created_at', 'N/A')}  ·  Language: {conv.get('language', 'Unknown')}"
+            )
+
+            edited_transcript = st.text_area(
+                "Native Transcript",
+                value=conv.get("transcript", ""),
+                key=f"transcript_{doc_id}_{selected_idx}",
+                height=105,
+            )
+            edited_translation = st.text_area(
+                "English Translation",
+                value=conv.get("translated_transcript", ""),
+                key=f"translation_{doc_id}_{selected_idx}",
+                height=105,
+            )
+
+            info_left, info_right = st.columns(2)
+            with info_left:
+                summary = conv.get("summary", {})
+                if isinstance(summary, dict):
+                    st.markdown(f"**Topic:** {summary.get('topic', 'N/A')}")
+                    st.markdown(f"**Intent:** {summary.get('intent', 'N/A')}")
+                st.markdown(
+                    f"**Risk:** <span class='{risk_cls} fs-tabular'>{html.escape(risk_level)} ({html.escape(str(risk_score))})</span>",
+                    unsafe_allow_html=True,
+                )
+                st.markdown(f"**Emotion:** {emotion_val}")
+
+            with info_right:
+                st.markdown("**Extracted Gold Entities**")
+                st.markdown(
+                    _format_entities_html(conv.get("entities", [])),
+                    unsafe_allow_html=True,
+                )
+
+            st.divider()
+            save_col, del_col, confirm_col = st.columns([1.2, 1, 1.5])
+            with save_col:
+                if st.button(
+                    "Save Changes", key=f"save_{doc_id}_{selected_idx}", use_container_width=True
+                ):
+                    if doc_id:
+                        payload = {
+                            "_id": doc_id,
+                            "transcript": edited_transcript,
+                            "translated_transcript": edited_translation,
+                        }
+                        try:
+                            save_resp = requests.post(f"{API}/edit_conversation", json=payload)
+                            if save_resp.status_code == 200 and save_resp.json().get("success"):
+                                conv["transcript"] = edited_transcript
+                                conv["translated_transcript"] = edited_translation
+                                st.success("Saved.")
+                            else:
+                                st.error("Failed to save.")
+                        except Exception as exc:
+                            st.error(f"Error: {exc}")
+
+            with del_col:
+                if st.button(
+                    "Delete", key=f"del_{doc_id}_{selected_idx}", use_container_width=True
+                ):
+                    st.session_state["confirm_delete_id"] = doc_id
+
+            with confirm_col:
+                if doc_id and st.session_state.get("confirm_delete_id") == doc_id:
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        if st.button("Confirm", key=f"confirm_del_{doc_id}", type="primary"):
                             try:
                                 del_resp = requests.post(
                                     f"{API}/delete_conversation", json={"_id": doc_id}
                                 )
                                 if del_resp.status_code == 200 and del_resp.json().get("success"):
-                                    st.session_state["history_data"].pop(idx)
+                                    st.session_state["history_data"].pop(selected_idx)
+                                    st.session_state["confirm_delete_id"] = None
+                                    st.session_state["selected_history_idx"] = max(
+                                        0, selected_idx - 1
+                                    )
                                     st.rerun()
                                 else:
                                     st.error("Failed to delete.")
-                            except Exception as e:
-                                st.error(f"Error: {e}")
+                            except Exception as exc:
+                                st.error(f"Error: {exc}")
+                    with c2:
+                        if st.button("Cancel", key=f"cancel_del_{doc_id}"):
+                            st.session_state["confirm_delete_id"] = None
+                            st.rerun()
 
-            if "timeline" in conv:
-                timeline_data.append(conv["timeline"])
-
-        if timeline_data:
-            st.subheader("Risk & Emotion Timeline")
+    if timeline_data:
+        with st.container(border=True):
             try:
                 chart = create_timeline_chart(timeline_data)
                 st.plotly_chart(chart, use_container_width=True)
-            except Exception as e:
-                st.error(f"Could not render timeline: {e}")
-    elif st.session_state.get("history_data") is not None:
-        st.info("No conversations recorded yet.")
+            except Exception as exc:
+                st.error(f"Could not render timeline: {exc}")
 
 
-with tab3:
-    st.subheader("Live Streaming Session")
-    st.caption(
-        "Start a session, record from your browser, and watch transcript and insight updates arrive in real time."
-    )
+st.set_page_config(
+    page_title="FinSense · Quantitative Intelligence Terminal",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+_inject_obsidian_biolume_css()
+inject_cursor_effects()
 
-    live_html = f"""
-        <style>
-            :root {{
-                --bg-color: #ffffff;
-                --text-color: #31333F;
-                --card-bg: #f0f2f6;
-                --border-color: #e6e9ef;
-                --primary: #ff4b4b;
-            }}
-            @media (prefers-color-scheme: dark) {{
-                :root {{
-                    --bg-color: #0e1117;
-                    --text-color: #fafafa;
-                    --card-bg: #262730;
-                    --border-color: #333333;
-                }}
-            }}
-            body {{ margin: 0; background-color: transparent; color: var(--text-color); }}
-            .fs-live {{ font-family: "Source Sans Pro", sans-serif; padding: 0px; }}
-            .fs-row {{ display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px; }}
-            .fs-card {{ flex:1 1 180px; background: var(--card-bg); padding:16px; border-radius:8px; min-height:72px; border: 1px solid var(--border-color); }}
-            .fs-label {{ font-size:14px; opacity:0.7; margin-bottom:4px; }}
-            .fs-value {{ font-size:20px; font-weight:600; word-break:break-word; }}
-            .fs-controls {{ display:flex; gap:10px; flex-wrap:wrap; margin:14px 0; }}
-            .fs-button {{ background: var(--primary); color: white; border:none; border-radius:8px; padding:10px 16px; font-weight:600; cursor:pointer; }}
-            .fs-button.secondary {{ background: var(--card-bg); color: var(--text-color); border: 1px solid var(--border-color); }}
-            .fs-button:disabled {{ opacity:0.5; cursor:not-allowed; }}
-            .fs-textbox {{ background: var(--bg-color); border:1px solid var(--border-color); border-radius:8px; padding:16px; min-height:120px; white-space:pre-wrap; }}
-            .fs-status {{ font-size:14px; opacity:0.7; margin-top:8px; }}
-            .fs-grid {{ display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-top:12px; }}
-            input.fs-input {{ width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); }}
-        </style>
-        <div class="fs-live">
-            <div class="fs-row">
-                <div class="fs-card"><div class="fs-label">Session</div><div class="fs-value" id="fs-session">Not started</div></div>
-                <div class="fs-card"><div class="fs-label">Current Topic</div><div class="fs-value" id="fs-topic">-</div></div>
-                <div class="fs-card"><div class="fs-label">Detected Intent</div><div class="fs-value" id="fs-intent">-</div></div>
-                <div class="fs-card"><div class="fs-label">Risk Level</div><div class="fs-value" id="fs-risk">-</div></div>
-            </div>
-            <div class="fs-grid">
-                <div class="fs-card"><div class="fs-label">Sentiment</div><div class="fs-value" id="fs-sentiment">-</div></div>
-                <div class="fs-card"><div class="fs-label">Entities</div><div class="fs-value" id="fs-entities">0</div></div>
-                <div class="fs-card"><div class="fs-label">Confidence</div><div class="fs-value" id="fs-confidence">0%</div></div>
-                <div class="fs-card"><div class="fs-label">Duration</div><div class="fs-value" id="fs-duration">0s</div></div>
-            </div>
-            <div class="fs-controls">
-                <input id="fs-language" class="fs-input" placeholder="Language hint e.g. en, hi, te (optional)" />
-                <button class="fs-button" id="fs-start">Start Session</button>
-                <button class="fs-button secondary" id="fs-stop" disabled>Stop</button>
-            </div>
-            <div class="fs-textbox" id="fs-transcript">Transcript will appear here...</div>
-            <div class="fs-status" id="fs-status">Idle.</div>
-        </div>
-        <script>
-            (function() {{
-                const configuredApiBase = {API!r};
-                let pageOrigin = window.location.origin;
-                if (!pageOrigin || pageOrigin === "null" || pageOrigin === "about://srcdoc") {{
-                    try {{
-                        pageOrigin = window.parent.location.origin;
-                    }} catch (e) {{
-                        pageOrigin = "http://localhost:8501";
-                    }}
-                }}
-                const pageMappedBackend = pageOrigin.includes('8501') ? pageOrigin.replace('8501', '8000') : pageOrigin;
-                const apiBase = pageMappedBackend || configuredApiBase;
-                let sessionId = null;
-                let ws = null;
-                let recorder = null;
-                let stream = null;
-                let chunkIndex = 0;
-                let startTime = null;
-                let chunkTimer = null;
-                let pendingSessionId = null;
-                let audioChunks = [];
+if "result" not in st.session_state:
+    st.session_state.result = None
 
-                const el = (id) => document.getElementById(id);
-                const setStatus = (text) => el('fs-status').textContent = text;
-                const setValue = (id, text) => el(id).textContent = text;
+active_mode = _render_command_header()
 
-                function updateFromState(state) {{
-                    setValue('fs-session', state.session_id || sessionId || 'Unknown');
-                    setValue('fs-topic', state.current_topic || '-');
-                    setValue('fs-intent', state.current_intent || '-');
-                    setValue('fs-risk', state.risk_score >= 50 ? 'High' : state.risk_score >= 20 ? 'Moderate' : 'Low');
-                    const lastSentiment = state.sentiment_timeline && state.sentiment_timeline.length ? state.sentiment_timeline[state.sentiment_timeline.length - 1] : null;
-                    setValue('fs-sentiment', lastSentiment ? `${{lastSentiment.label}} (${{lastSentiment.score}})` : '-');
-                    const entityCount = state.entities ? Object.keys(state.entities).length : 0;
-                    setValue('fs-entities', String(entityCount));
-                    setValue('fs-confidence', `${{Math.round((state.confidence_score || 0) * 100)}}%`);
-                    if (startTime) {{
-                        const seconds = Math.max(0, Math.round((Date.now() - startTime) / 1000));
-                        setValue('fs-duration', `${{seconds}}s`);
-                    }}
-                    const transcript = state.final_transcript || state.latest_partial_text || '';
-                    el('fs-transcript').textContent = transcript || 'Transcript will appear here...';
-                }}
-
-                async function startSession() {{
-                    sessionId = pendingSessionId || (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `session-${{Date.now()}}-${{Math.random().toString(16).slice(2)}}`);
-                    startTime = Date.now();
-                    chunkIndex = 0;
-                    setValue('fs-session', sessionId);
-                    setStatus('Session started locally. Connecting microphone...');
-                                        const wsBase = apiBase.startsWith('https://') ? apiBase.replace('https://', 'wss://') : apiBase.replace('http://', 'ws://');
-                                        ws = new WebSocket(wsBase + `/ws/live/${{sessionId}}`);
-                    ws.onmessage = (event) => {{
-                        try {{
-                            const message = JSON.parse(event.data);
-                            if (message.state) updateFromState(message.state);
-                        }} catch (error) {{
-                            console.error(error);
-                        }}
-                    }};
-                    ws.onopen = () => setStatus('Live websocket connected.');
-                    ws.onclose = () => setStatus('Live websocket closed.');
-                    ws.onerror = () => setStatus('Live websocket error.');
-
-                    audioChunks = [];
-                    stream = await navigator.mediaDevices.getUserMedia({{ audio: true }});
-                    recorder = new MediaRecorder(stream, {{ mimeType: 'audio/webm' }});
-                    recorder.ondataavailable = async (event) => {{
-                        if (!event.data || event.data.size === 0 || !sessionId) return;
-                        
-                        audioChunks.push(event.data);
-                        const blob = new Blob(audioChunks, {{ type: 'audio/webm' }});
-                        
-                        const form = new FormData();
-                        form.append('file', blob, `chunk-${{chunkIndex}}.webm`);
-                        form.append('sequence', '0');
-                        const language = el('fs-language').value.trim();
-                        if (language) form.append('language_hint', language);
-                        form.append('is_final', 'true');
-                        chunkIndex += 1;
-                        
-                        try {{
-                            const upload = await fetch(`${{apiBase}}/stream/audio/${{sessionId}}`, {{ method: 'POST', body: form }});
-                            if (!upload.ok) throw new Error('Chunk upload failed');
-                            // WebSocket handles the state updates
-                        }} catch (error) {{
-                            console.error(error);
-                            setStatus('Chunk upload failed.');
-                        }}
-                    }};
-                    
-                    recorder.start(3000);
-                    el('fs-start').disabled = true;
-                    el('fs-stop').disabled = false;
-                    setStatus('Recording...');
-                }}
-
-                async function stopSession() {{
-                    if (recorder && recorder.state !== 'inactive') recorder.stop();
-                    if (stream) stream.getTracks().forEach((track) => track.stop());
-                    if (sessionId) {{
-                        try {{
-                            const response = await fetch(`${{apiBase}}/stream/finalize/${{sessionId}}`, {{ method: 'POST' }});
-                            if (response.ok) {{
-                                const data = await response.json();
-                                if (data) updateFromState(data);
-                            }}
-                        }} catch (error) {{
-                            console.error(error);
-                        }}
-                    }}
-                    if (ws) ws.close();
-                    el('fs-start').disabled = false;
-                    el('fs-stop').disabled = true;
-                    setStatus('Session stopped.');
-                }}
-
-                el('fs-start').addEventListener('click', async () => {{
-                    try {{
-                        pendingSessionId = null;
-                        await startSession();
-                    }} catch (error) {{
-                        console.error(error);
-                        setStatus('Could not start live session. Check microphone permissions and backend URL.');
-                    }}
-                }});
-
-                el('fs-stop').addEventListener('click', async () => {{
-                    await stopSession();
-                }});
-            }})();
-        </script>
-        """
-
-    components.html(live_html, height=760, scrolling=True)
+if active_mode == "Live Streaming":
+    render_live_command_center(API)
+elif active_mode == "Batch Capture":
+    _render_capture_tab()
+else:
+    _render_history_tab()

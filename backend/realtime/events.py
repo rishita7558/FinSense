@@ -11,6 +11,7 @@ class TranscriptSegment:
     segment_id: str
     sequence: int
     text: str
+    native_text: str | None = None
     is_final: bool = False
     confidence: float = 0.0
     speaker: str | None = None
@@ -39,6 +40,7 @@ class ConversationState:
     confidence_score: float = 0.0
     latest_partial_text: str = ""
     final_transcript: str = ""
+    native_transcript: str = ""
     updated_at: datetime = field(default_factory=datetime.utcnow)
 
     def to_dict(self):
@@ -56,5 +58,6 @@ class ConversationState:
             "confidence_score": self.confidence_score,
             "latest_partial_text": self.latest_partial_text,
             "final_transcript": self.final_transcript,
+            "native_transcript": self.native_transcript,
             "updated_at": self.updated_at.isoformat(),
         }

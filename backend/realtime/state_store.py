@@ -55,4 +55,5 @@ class ConversationStateStore:
         state.confidence_score = data.get("confidence_score", 0.0)
         state.latest_partial_text = data.get("latest_partial_text", "")
         state.final_transcript = data.get("final_transcript", "")
+        state.native_transcript = data.get("native_transcript", "")
         return state

@@ -70,12 +70,14 @@ def _transcribe_chunk_to_segment(
     is_final: bool = True,
 ):
     transcripts = transcribe_live_audio(audio_path, language_hint=language_hint)
-    segment_text = transcripts.get("english_text") or transcripts.get("native_text") or ""
+    native_text = transcripts.get("native_text") or ""
+    segment_text = transcripts.get("english_text") or native_text
     return TranscriptSegment(
         session_id=session_id,
         segment_id=f"{session_id}-{sequence}",
         sequence=sequence,
         text=segment_text,
+        native_text=native_text or segment_text,
         is_final=is_final,
         confidence=1.0,
     )
@@ -159,8 +161,9 @@ async def finalize_stream(session_id: str):
 
         timeline = generate_timeline(final_text, entities, emotion_dict, risk)
 
+        native_text = state.native_transcript or final_text
         record = {
-            "transcript": final_text,
+            "transcript": native_text,
             "translated_transcript": final_text,
             "language": "🔴 Live Stream",
             "entities": entities,

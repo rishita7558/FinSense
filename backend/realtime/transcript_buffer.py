@@ -29,6 +29,13 @@ class TranscriptBuffer:
             segment.text.strip() for segment in self.final_segments() if segment.text.strip()
         ).strip()
 
+    def final_native_text(self):
+        return " ".join(
+            (segment.native_text or segment.text).strip()
+            for segment in self.final_segments()
+            if (segment.native_text or segment.text).strip()
+        ).strip()
+
     def rolling_context(self):
         final_items = self.final_segments()[-self.window_size :]
         return " ".join(
