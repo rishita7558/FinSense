@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: finsense-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerCommand: uvicorn backend.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: DATABASE_NAME
+        value: armor
+      - key: COLLECTION_NAME
+        value: conversations
+      - key: GROQ_API_KEY
+        sync: false
+      - key: REDIS_URL
+        value: ""
+      - key: WHISPER_MODEL
+        value: base
+      - key: STREAMING_WINDOW_SIZE
+        value: "8"
+      - key: CORS_ORIGINS
+        sync: false
+
+  - type: web
+    name: finsense-frontend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerCommand: streamlit run frontend/dashboard.py --server.address 0.0.0.0 --server.port $PORT --server.headless true
+    envVars:
+      - key: PYTHONPATH
+        value: /app
+      - key: API_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
